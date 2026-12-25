@@ -28,7 +28,8 @@ let touchPixels=null
 function tickPixels(s,width=field.clientWidth){
  return (s===steps.at(-1)?width/4.6:clamp(width/8,108,195))/s
 }
-function go(y,s,id=''){
+function go(y,s,id=s===undefined?preferred:''){
+ stopZoom()
  if(s!==undefined){step=s;touchPixels=null}
  center=clamp(axis(y),-2000000,2025)
  preferred=id
@@ -55,10 +56,181 @@ function focusEvent(e){
 }
 const landmarks=new Set(['h1','e0','e1','e2','e4','e5','e7','e8','e9','e10','e11','e13','e18','e20','e31','e33','e40','e43','e46','e48','h14','h144','h25','h60','h160','h100','h111'])
 const eventDate=e=>(e.prehistoric||e.id==='h160'?'c. ':'')+date(e.y)
+// Build the two rows once in date space. No viewport position is involved.
+// Add detail between existing anchors as the minimum date spacing shrinks.
+// A card's row and the distance to its earlier neighbors never change on pan.
+let planKey='',planned=[]
+function cardPlan(){
+ const key=JSON.stringify([layer,preferred,custom.map(e=>[e.id,e.y,e.l])])
+ if(planKey===key)return planned
+ const priority=['e20','e48','e2','e0','e1','h14','e5','e7','e13','e18','e19','e21','e24','e17','e25','e33','h160','e40','e46']
+ // Reserve the two familiar rows around Giza, then fill their gaps.
+ const top=new Set(['e20','e18','e24'])
+ const bottom=new Set(['e19','e21','e17','e25'])
+ const list=filtered().map((e,i)=>({
+  e,year:axis(e.y),lane:-1,room:0,
+  first:top.has(e.id)?0:bottom.has(e.id)?1:i%2,
+  rank:e.id===preferred?-2:e.id.startsWith('u')?-1:priority.includes(e.id)?priority.indexOf(e.id):landmarks.has(e.id)?30:e.textOnly?50:40
+ }))
+ const order=list.slice().sort((a,b)=>a.rank-b.rank)
+ const lanes=[[],[]]
+ for(let gap=5000000;gap>.35;gap*=.86){
+  for(const item of order){
+   if(item.lane!==-1)continue
+   const fixed=top.has(item.e.id)||bottom.has(item.e.id)
+   const space=gap*(item.rank<30?1:item.rank===30?1.22:item.rank===40?1.55:2.1)
+   for(const lane of fixed?[item.first]:[item.first,1-item.first]){
+    let room=Infinity
+    for(const year of lanes[lane]){
+     room=Math.min(room,Math.abs(year-item.year))
+     if(room<space)break
+    }
+    if(room<space)continue
+    item.lane=lane
+    item.room=room
+    lanes[lane].push(item.year)
+    break
+   }
+  }
+ }
+ planKey=key
+ planned=list
+ return planned
+}
+
+// Keep the same image and button elements while an event is on screen.
+const mounted=new Map()
+function eventElements(e){
+ let parts=mounted.get(e.id)
+ if(!parts){
+  const node=document.createElement('button')
+  node.className='node'
+  node.dataset.id=e.id
+  node.title=date(e.y)+' · '+e.title
+  node.style.setProperty('--c',colors[e.l])
+  $('#cards').append(node)
+  parts={node}
+  mounted.set(e.id,parts)
+ }
+ return parts
+}
+function updateCard(parts,e,lane,w,h,gap,excerpt){
+ const art=img(e)
+ if(!parts.card){
+  parts.stem=document.createElement('div')
+  parts.stem.className='stem'
+  parts.card=document.createElement('button')
+  parts.card.dataset.id=e.id
+  for(const element of [parts.stem,parts.card]){
+   element.style.setProperty('--c',colors[e.l])
+   $('#cards').append(element)
+  }
+ }
+ const {card,stem}=parts
+ if(parts.art!==art||parts.excerpt!==excerpt){
+  parts.art=art
+  parts.excerpt=excerpt
+  card.className=art?'card':'card text-card'
+  const media=art?'<img draggable="false" alt="" src="'+art+'">':''
+  const note=!art&&excerpt?'<span class="excerpt">'+esc(e.body)+'</span>':''
+  card.innerHTML=media+'<span class="caption"><span class="meta"><i></i>'+eventDate(e)+' &nbsp;·&nbsp; '+names[e.l]+'</span><span class="title">'+esc(e.title)+'</span>'+note+'</span>'
+ }
+ card.style.setProperty('--w',w+'px')
+ card.style.setProperty('--h',h+'px')
+ card.style.top=lane?gap+'px':''
+ card.style.bottom=lane?'':gap+'px'
+ stem.style.top=(lane?34:-gap)+'px'
+ stem.style.height=(lane?gap-34:gap)+'px'
+}
+function fadeIn(element,opacity){
+ if(!reducedMotion.matches)element.animate([{opacity:0},{opacity}],{duration:135,easing:'ease-out'})
+}
+function drawCards(W,H,w,h){
+ const plan=cardPlan(),mid=W/2,gap=clamp(H*.103,46,83)
+ const keep=new Set()
+ shown=[]
+ let inView=false
+ for(const {e,year,lane,room} of plan){
+  const offset=(year-center)*pixels
+  if(Math.abs(offset)>mid+w)continue
+  keep.add(e.id)
+  const parts=eventElements(e)
+  const x=mid+offset
+  // Visibility depends on available room, never on distance to the viewport center.
+  const visible=room*pixels>=w+12
+  parts.node.style.left=x+'px'
+  parts.node.classList.toggle('minor-event',!visible)
+  if(!visible){
+   if(parts.card){parts.card.hidden=true;parts.stem.hidden=true}
+   continue
+  }
+  const emerging=!parts.card||parts.card.hidden
+  shown.push(e)
+  if(Math.abs(offset)<mid+w/2)inView=true
+  updateCard(parts,e,lane,w,h,gap,H>=370)
+  const {card,stem}=parts
+  card.hidden=stem.hidden=false
+  card.style.left=(x-w/2)+'px'
+  stem.style.left=x+'px'
+  const leaving=motion&&room*motion.scale<w+12
+  const remaining=leaving?clamp((room*pixels-w-12)/32,0,1):1
+  card.style.opacity=remaining
+  stem.style.opacity=.65*remaining
+  if(emerging&&!leaving){
+   fadeIn(card,1)
+   fadeIn(stem,.65)
+  }
+ }
+ for(const [id,parts] of mounted){
+  if(keep.has(id))continue
+  parts.node.remove()
+  parts.card?.remove()
+  parts.stem?.remove()
+  mounted.delete(id)
+ }
+ let near=$('#near')
+ if(inView||!plan.length){near?.remove();return}
+ if(!near){
+  near=document.createElement('button')
+  near.id='near'
+  near.className='box'
+  $('#cards').append(near)
+ }
+ const closest=plan.reduce((a,b)=>Math.abs(a.year-center)<=Math.abs(b.year-center)?a:b)
+ near.textContent='Nearest event · '+date(closest.e.y)
+ near.onclick=()=>focusEvent(closest.e)
+}
+
+
+// Slide a padded section of the ruler when dragging. Rebuild the tick
+// labels only as a new section enters the viewport or the scale changes.
+let ruler=null
+function drawTicks(W,interval){
+ const ticks=$('#ticks')
+ if(ruler&&ruler.width===W&&ruler.step===step&&ruler.scale===pixels&&Math.abs(center-ruler.center)*pixels<interval){
+  ticks.firstElementChild.style.transform='translateX('+((ruler.center-center)*pixels)+'px)'
+  return
+ }
+ ruler={width:W,step,scale:pixels,center}
+ const mid=W/2
+ let html=''
+ const start=Math.floor(center/step-mid/interval)-1
+ const end=Math.ceil(center/step+mid/interval)+1
+ for(let j=start;j<=end;j++){
+  const y=step===1?calendar(j):j*step
+  const left=mid+(axis(y)-center)*pixels
+  if(y>=-2000000&&y<=2026)html+='<div class="tick" style="left:'+left+'px"><span>'+date(y)+'</span></div>'
+  for(let k=1;k<10;k++){
+   const t=j*step+k*step/10
+   if(t>=-2000000&&t<=2025)html+='<div class="minor" style="left:'+(mid+(t-center)*pixels)+'px"></div>'
+  }
+ }
+ ticks.innerHTML='<div>'+html+'</div>'
+}
 function render(){
- let W=field.clientWidth,H=field.clientHeight,mid=W/2,interval=(touchPixels??tickPixels(step,W))*step,w=clamp(W*.194,196,320),h=clamp(H/2-146,35,w*.56)
+ let W=field.clientWidth,H=field.clientHeight,interval=(touchPixels??tickPixels(step,W))*step,w=clamp(W*.194,196,320),h=clamp(H/2-146,35,w*.56)
  pixels=interval/step
- let x=y=>mid+(axis(y)-center)*pixels,yr=calendar(Math.round(center)),a=era(yr)
+ let yr=calendar(Math.round(center)),a=era(yr)
  $('#date').innerHTML=num(yr)+' <span>'+(yr<0?'BCE':'CE')+'</span>'
  $('#period').textContent=eras[a][0]
  $('#scale').textContent=(step>=1000?step/1000+'k':step)+' yr'+(step===1?'':'s')
@@ -67,70 +239,73 @@ function render(){
  let b=$('[data-era="'+a+'"]')
  document.querySelectorAll('#track button').forEach((t,i)=>{t.classList.toggle('current',t===b);t.title=date(eras[i][1])+' – '+date(eras[i+1]?.[1]||2026)})
  $('#marker').style.left=b.offsetLeft+b.offsetWidth*(center-eras[a][1])/((eras[a+1]?.[1]||2026)-eras[a][1])-2+'px'
- if(window.syncMap?.(yr))return
- let ticks=''
- for(let j=Math.floor(center/step-mid/interval);j<center/step+mid/interval+1;j++){
- let y=step===1?calendar(j):j*step
- if(y>=-2000000&&y<=2026)ticks+='<div class="tick" style="left:'+x(y)+'px"><span>'+date(y)+'</span></div>'
- for(let k=1;k<10;k++){let m=calendar(j*step+k*step/10);if(m>=-2000000&&m<=2026)ticks+='<div class="minor" style="left:'+x(m)+'px"></div>'}
- }
- $('#ticks').innerHTML=ticks
- let list=filtered(),lanes=[[],[]],html='',nodes='',visible=list.filter(e=>Math.abs(x(e.y)-mid)<mid+w)
- const picks=[-2600,-3200,-3100,-2500,-3500,-2100,-2000]
- function priority(e){
-  if(e.id===preferred)return -100
-  if(e.id.startsWith('u'))return -50
-  const offset=Math.abs(x(e.y)-mid)
-  if(offset<1)return -25
-  if(step===200&&layer===-1&&picks.includes(e.y))return picks.indexOf(e.y)
-  // At broad scales keep recognizable anchors. At closer scales let
-  // proximity win, so centering any marker reveals its card.
-  const major=step>=100&&landmarks.has(e.id)
-  const weight=major?0:step>=100&&!e.textOnly?0.12:0.2
-  return 10+offset/W+weight
- }
- shown=[]
- visible.sort((a,b)=>priority(a)-priority(b)).forEach(e=>{
- let pos=x(e.y), c=colors[e.l],lane=[-3200,-2600,-2100].includes(e.y)?0:[-3500,-3100,-2500,-2000].includes(e.y)?1:list.indexOf(e)%2
- let assigned=false
- for(let l of [lane,1-lane]){
- let loc=pos
- const spacing=w+18
- const left=lanes[l].filter(n=>n<=pos),right=lanes[l].filter(n=>n>pos)
- if(left.length)loc=Math.max(loc,Math.max(...left)+spacing)
- if(right.length)loc=Math.min(loc,Math.min(...right)-spacing)
- if(Math.abs(pos-loc)>w*.42||lanes[l].some(o=>Math.abs(loc-o)<spacing-0.1))continue
- lanes[l].push(loc);shown.push(e);assigned=true
- let gap=clamp(H*.103,46,83)
- const art=img(e)
- const media=art?'<img draggable="false" alt="" src="'+art+'">':''
- const note=art||H<370?'':'<span class="excerpt">'+esc(e.body)+'</span>'
- html+='<div class="stem" style="--c:'+c+';left:'+pos+'px;height:'+(l?gap-34:gap)+'px;top:'+(l?34:-gap)+'px"></div><button data-id="'+e.id+'" class="card '+(art?'':'text-card')+'" style="--c:'+c+';--w:'+w+'px;--h:'+h+'px;left:'+(loc-w/2)+'px;'+(l?'top':'bottom')+':'+gap+'px">'+media+'<span class="caption"><span class="meta"><i></i>'+eventDate(e)+' &nbsp;·&nbsp; '+names[e.l]+'</span><span class="title">'+esc(e.title)+'</span>'+note+'</span></button>'
- break
- }
- nodes='<button class="node" data-id="'+e.id+'" title="'+esc(date(e.y)+' · '+e.title)+'" style="--c:'+c+';left:'+pos+'px;'+(assigned?'':'transform:translate(-50%,-45%) scale(.65)')+'"></button>'+nodes
- })
- if(!shown.some(e=>x(e.y)>-w/2&&x(e.y)<W+w/2)){
- let near=list.sort((a,b)=>Math.abs(center-axis(a.y))-Math.abs(center-axis(b.y)))[0]
- html+='<button id="near" class="box" style="position:absolute;bottom:58px;left:50%;transform:translateX(-50%)">Nearest event · '+date(near.y)+'</button>'
- }
- $('#cards').innerHTML=html+nodes
- if($('#near'))$('#near').onclick=()=>focusEvent(list[0])
+ if(window.syncMap?.(yr)){stopZoom();return}
+ drawTicks(W,interval)
+ drawCards(W,H,w,h)
 }
-$('nav').onclick=e=>{let b=e.target.closest('button');if(b){layer=+b.dataset.l;preferred='';render()}}
+$('nav').onclick=e=>{let b=e.target.closest('button');if(b){stopZoom();layer=+b.dataset.l;preferred='';render()}}
 $('#home').onclick=()=>{layer=-1;go(-2600,200)}
+// Smooth wheel bursts as a single change of scale. Keep the date under
+// the pointer fixed, including when a second wheel event arrives mid-zoom.
+let motion=null,animationFrame=0
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+function stopZoom(){
+ if(animationFrame)cancelAnimationFrame(animationFrame)
+ if(motion){
+  for(const {card,stem} of mounted.values()){
+   if(card){card.style.opacity=1;stem.style.opacity=.65}
+  }
+ }
+ animationFrame=0
+ motion=null
+}
+function setScale(scale){
+ touchPixels=scale
+ const width=field.clientWidth
+ const distance=s=>Math.abs(Math.log(tickPixels(s,width)/scale))
+ step=steps.reduce((best,s)=>distance(s)<distance(best)?s:best)
+}
+function zoomTo(scale,offset){
+ const min=tickPixels(steps.at(-1)),max=tickPixels(1)
+ const target=clamp(scale,min,max)
+ const anchor=center+offset/pixels
+ const end=target===min?-999000:clamp(anchor-offset/target,-2000000,2025)
+ motion={scale:target,end,offset,anchor,start:center,initial:pixels,time:performance.now()}
+ if(reducedMotion.matches){animateZoom(Infinity);return}
+ if(!animationFrame)animationFrame=requestAnimationFrame(animateZoom)
+}
+function animateZoom(now){
+ animationFrame=0
+ if(!motion)return
+ const {scale,end,offset,anchor,start,initial,time}=motion
+ const t=clamp((now-time)/170,0,1)
+ const eased=1-(1-t)**3
+ const next=t===1?scale:initial*Math.pow(scale/initial,eased)
+ setScale(next)
+ center=t===1?end:scale===tickPixels(steps.at(-1))?start+(end-start)*eased:clamp(anchor-offset/next,-2000000,2025)
+ render()
+ if(t===1)motion=null
+ else animationFrame=requestAnimationFrame(animateZoom)
+}
 function zoom(d,offset=0){
- const target=d>0?steps.find(s=>tickPixels(s)<pixels-1e-10):steps.findLast(s=>tickPixels(s)>pixels+1e-10)
- if(!target)return
- if(target===steps.at(-1))return go(-999000,target)
- go(calendar(center+offset/pixels-offset/tickPixels(target)),target)
+ const scale=motion?.scale??pixels
+ const target=d>0?steps.find(s=>tickPixels(s)<scale-1e-10):steps.findLast(s=>tickPixels(s)>scale+1e-10)
+ if(target)zoomTo(tickPixels(target),offset)
 }
 $('#out').onclick=()=>zoom(1);$('#in').onclick=()=>zoom(-1)
-let wheel=0
-field.onwheel=e=>{e.preventDefault();if(Math.abs(e.deltaX)>Math.abs(e.deltaY)||e.shiftKey)return go(calendar(center+(e.deltaX||e.deltaY)/pixels))
-wheel+=e.deltaY*(e.deltaMode?35:1);if(Math.abs(wheel)>=45){zoom(Math.sign(wheel),e.clientX-field.clientWidth/2);wheel=0}}
+field.onwheel=e=>{
+ e.preventDefault()
+ const units=e.deltaMode===1?16:e.deltaMode===2?field.clientWidth:1
+ if(Math.abs(e.deltaX)>Math.abs(e.deltaY)||e.shiftKey){
+  go(calendar(center+(e.deltaX||e.deltaY)*units/pixels))
+  return
+ }
+ const delta=clamp(e.deltaY*units,-150,150)
+ zoomTo((motion?.scale??pixels)*Math.pow(2,-delta/120),e.clientX-field.getBoundingClientRect().left-field.clientWidth/2)
+}
+
 bindPanZoom(field,{
- start:point=>({center,pixels,anchor:center+(point.x-field.clientWidth/2)/pixels}),
+ start:point=>{stopZoom();return {center,pixels,anchor:center+(point.x-field.clientWidth/2)/pixels}},
  pan:(base,from,to)=>{
   field.classList.add('moving')
   go(calendar(base.center-(to.x-from.x)/base.pixels))
@@ -138,10 +313,7 @@ bindPanZoom(field,{
  pinch:(base,from,to,ratio)=>{
   const width=field.clientWidth
   const min=tickPixels(steps.at(-1),width)
-  touchPixels=clamp(base.pixels*ratio,min,tickPixels(1,width))
-  // Pick the nearest tick spacing by ratio, independent of the finger positions.
-  const distance=s=>Math.abs(Math.log(tickPixels(s,width)/touchPixels))
-  step=steps.reduce((best,s)=>distance(s)<distance(best)?s:best)
+  setScale(clamp(base.pixels*ratio,min,tickPixels(1,width)))
   const target=base.anchor-(to.x-width/2)/touchPixels
   go(calendar(touchPixels===min?-999000:target))
  },
@@ -160,7 +332,7 @@ go(start+(end-start)*clamp((e.clientX-b.offsetLeft)/b.offsetWidth,0,1),s)}
 $('#track').onpointerdown=moveEra
 $('#track').onpointermove=e=>{if(e.buttons===1)moveEra(e)}
 $('#track').onclick=e=>{if(!e.detail){let i=+e.target.dataset.era;go((eras[i][1]+(eras[i+1]?.[1]||2026))/2,eras[i][2])}}
-window.onresize=()=>{if(touchPixels!==null)touchPixels=clamp(touchPixels,tickPixels(steps.at(-1)),tickPixels(1));render()}
+window.onresize=()=>{stopZoom();if(touchPixels!==null)touchPixels=clamp(touchPixels,tickPixels(steps.at(-1)),tickPixels(1));render()}
 window.onkeydown=e=>{if(dialog.open||document.body.classList.contains("mapping"))return
 if(e.key==='ArrowRight'||e.key==='ArrowLeft')go(calendar(center+(e.key==='ArrowRight'?step:-step)))
 if(['+','='].includes(e.key))zoom(-1)
@@ -168,7 +340,7 @@ if(e.key==='-')zoom(1)
 if(e.key==='/'){e.preventDefault();browse()}
 if(e.key==='Home')$('#home').click()}
 render()
-function openPanel(html){panel.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
+function openPanel(html){stopZoom();panel.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
 $('#close').onclick=()=>dialog.close()
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 const searchText=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f,’']/g,'').trim()

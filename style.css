@@ -35,8 +35,8 @@ small,.meta{font-size:11px;font-weight:650;text-transform:uppercase;letter-spaci
 .tick,.minor{position:absolute;transform:translateX(-50%);height:14px;top:-7px;width:1px;background:#959687}
 .minor{height:7px;top:-3px;background:#b9b7ab}
 .tick span{position:absolute;top:19px;left:50%;transform:translateX(-50%);white-space:nowrap;font:12px 'Segoe UI',sans-serif;color:#6b6a5e;font-variant-numeric:tabular-nums}
-.card{width:var(--w);border-radius:13px;overflow:hidden;position:absolute;padding:0;display:block;text-align:left;background:#fffefa;box-shadow:0 5px 15px #42372210,0 1px 3px #4237221a;outline:1px solid #57482d16;transition:box-shadow .18s,transform .18s}
-.card:hover{background:white;box-shadow:0 8px 22px #42372229;transform:translateY(-3px)}
+.card{width:var(--w);border-radius:13px;overflow:hidden;position:absolute;padding:0;display:block;text-align:left;background:#fffefa;box-shadow:0 5px 15px #42372210,0 1px 3px #4237221a;outline:1px solid #57482d16;transition:box-shadow .18s}
+.card:hover{background:white;box-shadow:0 8px 22px #42372229}
 .card img{width:100%;height:var(--h);object-fit:cover;display:block}
 .caption{padding:13px 16px 16px;display:block}
 .meta{display:flex;gap:7px;color:var(--c);align-items:center;font-size:10.5px;letter-spacing:1px}
@@ -87,3 +87,8 @@ label{display:block;margin:14px 0 6px}
 .age-note{border-left:2px solid #bfa276;padding:5px 10px;font-size:13px;background:#eee8d965}
 .text-card .meta{letter-spacing:.55px;font-size:clamp(9px,.77vw,10.5px);gap:5px;white-space:normal;line-height:1.25}
 @media(max-width:1100px){.text-card .caption{padding:10px}.text-card .meta{font-size:9px;letter-spacing:.15px}}
+#cards .card[hidden],#cards .stem[hidden]{display:none}
+.node{z-index:2}
+.node.minor-event{transform:translate(-50%,-45%) scale(.65);z-index:1}
+#near{position:absolute;bottom:58px;left:50%;transform:translateX(-50%)}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
