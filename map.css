@@ -1,0 +1,50 @@
+#atlas,#mapLayers,.mapping main,.mapping nav{display:none}
+#switchMap{gap:7px;order:0}
+#switchMap:hover,#mapArea button:hover{background:#eeeae0}
+.mapping #mapLayers,.mapping #atlas,#mapTools,#key,#playback,#transport,#rangeNames{display:flex;align-items:center}
+.mapping #atlas{flex:1;flex-direction:column;min-height:0;align-items:stretch}
+.mapping #mapLayers{gap:6px;margin:auto}
+#mapLayers button{border-radius:20px;font-size:13px;padding:10px 13px}
+#mapLayers button:before{content:'';border-radius:50%;border:1px solid #b8b7ae;width:9px;height:9px}
+#mapLayers button.active:before{background:var(--layer);border-color:var(--layer)}
+#regions{--layer:#e7b26f}#flows{--layer:#7ac1d5}#places{--layer:#e58973}#labels{--layer:white}
+#mapArea{flex:1;min-height:0;position:relative;overflow:hidden;background:#dce8e7}
+#earth{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+#mapTools,#mapZoom,#key,#mapInfo,#tip{position:absolute;box-shadow:0 3px 16px #253c3c15;border:1px solid #344c4124;background:#fffdf6f5;border-radius:10px}
+#mapTools{top:16px;left:20px;padding:2px}
+#mapTools button,#mapInfo button{font-size:13px}
+#mapZoom{top:16px;right:20px;display:grid;padding:3px}
+#mapZoom button{font:22px Arial;height:36px;width:36px}
+#key{bottom:12px;left:20px;right:20px;justify-content:space-between;font-size:12px;pointer-events:none;background:none;box-shadow:none;border:none}
+#key span{background:#fffdf6ea;border-radius:6px;padding:6px 10px}
+#guide{color:#59655f}
+#mapInfo{width:min(340px,95%);left:20px;top:72px;max-height:calc(100% - 124px);overflow:auto;padding:18px;background:#fffdf8}
+#mapInfo:empty,#tip:empty{display:none}
+#mapInfo h2{font-size:24px;margin:10px 0}
+#mapInfo p{margin:10px 0;font-size:13px}
+#mapInfo small{letter-spacing:1px}
+#tip{padding:7px 10px;pointer-events:none;font-size:13px;max-width:205px}
+#transport{gap:2vw;padding:14px 3vw;background:#fffef9;border-top:1px solid var(--line)}
+#playback{gap:4px}
+#playback button{font-size:13px}
+#play{height:39px;width:39px;border-radius:50%;color:white;background:#253a34}
+#playback #speed{width:38px;color:var(--red);font-weight:600}
+#yearJump{font:clamp(19px,2vw,34px) Georgia;letter-spacing:-.5px;padding:4px}
+#scrub{position:relative;flex:1}
+#years{height:24px;display:block;cursor:ew-resize;border:0;padding:0;margin:0;accent-color:var(--red);background:none}
+#rangeNames{justify-content:space-between;color:#746d60;font-size:11px;position:relative;height:16px}
+#rangeNames span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+#rangeNames span:first-child{transform:none}#rangeNames span:last-child{transform:translateX(-100%)}
+#mapList{margin-top:6px}
+#mapList button{justify-content:flex-start;white-space:normal;text-align:left;width:100%;padding:7px 4px;overflow-wrap:anywhere}
+#mapList i{width:12px;height:12px}
+#mapInfo .dismiss{float:right;font-size:20px;padding:0 6px}
+#mapInfo .back{color:var(--red);padding:3px 0}
+#mapInfo a{font-size:13px}
+.mapping footer{padding-top:14px;padding-bottom:10px}
+.mapping #marker{top:7px}
+@media(max-width:1320px){header{padding:0 1.5vw;gap:7px}nav button{padding:9px 8px}#add span{display:none}}
+@media(max-width:1100px){header{flex-wrap:wrap;padding:8px 2vw;gap:4px}nav,.mapping #mapLayers{width:100%;order:4;justify-content:center;overflow:auto;scrollbar-width:none}#switchMap{margin:0 auto 0 12px}}
+@media(max-width:700px){#guide{display:none}#mapLayers button{font-size:12px;padding:8px}#mapLayers button:before{display:none}nav,.mapping #mapLayers{justify-content:flex-start}#switchMap{margin:0;padding:7px;font-size:12px}#home{font-size:24px;gap:4px}aside{gap:0}aside button{padding:7px}#mapTools,#mapInfo,#key{left:10px}#mapZoom{right:10px}#transport{flex-wrap:wrap;padding:7px 10px;justify-content:space-between;gap:5px}#scrub{flex:0 0 100%}#rangeNames span:nth-child(even){display:none}#mapInfo{max-height:calc(100% - 135px)}#key span{font-size:10px}.mapping footer{display:none}#play{height:32px;width:32px}}
+@media(max-width:380px){#switchMap svg{display:none}#home svg{width:22px}#home{font-size:20px}#mapLayers button{padding:6px}}
+
