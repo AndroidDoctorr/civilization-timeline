@@ -23,7 +23,17 @@ const era=y=>eras.findLastIndex(a=>a[1]<=y)
 $('nav').innerHTML=['All layers',...names].map((n,i)=>'<button data-l="'+(i-1)+'">'+(i?dot(i-1):icon('layers',16))+n+'</button>').join('')
 $('#track').innerHTML=eras.map(([n],i)=>'<button data-era="'+i+'" style="--c:'+['#958470','#9d8156','#8e963f','#bf603a','#a47859','#7e6485','#597693','#518982','#426347'][i]+'">'+n+'</button>').join('')
 const axis=y=>y>0?y-1:y, calendar=t=>t>=0?t+1:t
-function go(y,s=step,id=''){center=clamp(axis(y),-2000000,2025);step=s;preferred=id;render()}
+// Pinching changes the scale continuously. Labels still use the standard tick steps.
+let touchPixels=null
+function tickPixels(s,width=field.clientWidth){
+ return (s===steps.at(-1)?width/4.6:clamp(width/8,108,195))/s
+}
+function go(y,s,id=''){
+ if(s!==undefined){step=s;touchPixels=null}
+ center=clamp(axis(y),-2000000,2025)
+ preferred=id
+ render()
+}
 // Keep surrounding finds on screen. A decade is useful for recent history,
 // but a prehistoric date can have an uncertainty of many thousands of years.
 function eventStep(y){
@@ -46,13 +56,13 @@ function focusEvent(e){
 const landmarks=new Set(['h1','e0','e1','e2','e4','e5','e7','e8','e9','e10','e11','e13','e18','e20','e31','e33','e40','e43','e46','e48','h14','h144','h25','h60','h160','h100','h111'])
 const eventDate=e=>(e.prehistoric||e.id==='h160'?'c. ':'')+date(e.y)
 function render(){
- let W=field.clientWidth,H=field.clientHeight,mid=W/2,interval=step===500000?W/4.6:clamp(W/8,108,195),w=clamp(W*.194,196,320),h=clamp(H/2-146,35,w*.56)
+ let W=field.clientWidth,H=field.clientHeight,mid=W/2,interval=(touchPixels??tickPixels(step,W))*step,w=clamp(W*.194,196,320),h=clamp(H/2-146,35,w*.56)
  pixels=interval/step
  let x=y=>mid+(axis(y)-center)*pixels,yr=calendar(Math.round(center)),a=era(yr)
  $('#date').innerHTML=num(yr)+' <span>'+(yr<0?'BCE':'CE')+'</span>'
  $('#period').textContent=eras[a][0]
  $('#scale').textContent=(step>=1000?step/1000+'k':step)+' yr'+(step===1?'':'s')
- $('#out').disabled=step===steps.at(-1);$('#in').disabled=step===1
+ $('#out').disabled=pixels<=tickPixels(steps.at(-1));$('#in').disabled=pixels>=tickPixels(1)
  document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',+b.dataset.l===layer);b.setAttribute('aria-pressed',+b.dataset.l===layer)})
  let b=$('[data-era="'+a+'"]')
  document.querySelectorAll('#track button').forEach((t,i)=>{t.classList.toggle('current',t===b);t.title=date(eras[i][1])+' – '+date(eras[i+1]?.[1]||2026)})
@@ -105,20 +115,39 @@ function render(){
  html+='<button id="near" class="box" style="position:absolute;bottom:58px;left:50%;transform:translateX(-50%)">Nearest event · '+date(near.y)+'</button>'
  }
  $('#cards').innerHTML=html+nodes
- if($('#near'))$('#near').onclick=()=>{if(!moved)focusEvent(list[0])}
+ if($('#near'))$('#near').onclick=()=>focusEvent(list[0])
 }
 $('nav').onclick=e=>{let b=e.target.closest('button');if(b){layer=+b.dataset.l;preferred='';render()}}
 $('#home').onclick=()=>{layer=-1;go(-2600,200)}
-function zoom(d,offset=0){let s=steps[clamp(steps.indexOf(step)+d,0,steps.length-1)];if(s===500000)return go(-999000,s);go(calendar(center+offset/pixels*(1-s/step)),s)}
+function zoom(d,offset=0){
+ const target=d>0?steps.find(s=>tickPixels(s)<pixels-1e-10):steps.findLast(s=>tickPixels(s)>pixels+1e-10)
+ if(!target)return
+ if(target===steps.at(-1))return go(-999000,target)
+ go(calendar(center+offset/pixels-offset/tickPixels(target)),target)
+}
 $('#out').onclick=()=>zoom(1);$('#in').onclick=()=>zoom(-1)
 let wheel=0
 field.onwheel=e=>{e.preventDefault();if(Math.abs(e.deltaX)>Math.abs(e.deltaY)||e.shiftKey)return go(calendar(center+(e.deltaX||e.deltaY)/pixels))
 wheel+=e.deltaY*(e.deltaMode?35:1);if(Math.abs(wheel)>=45){zoom(Math.sign(wheel),e.clientX-field.clientWidth/2);wheel=0}}
-let drag=null,moved=false
-field.onpointerdown=e=>{if(e.button)return;drag=[e.clientX,center];moved=false}
-window.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag[0];if(Math.abs(dx)>4||moved){moved=true;field.classList.add('moving');go(calendar(drag[1]-dx/pixels))}}
-window.onpointerup=window.onpointercancel=()=>{drag=null;field.classList.remove('moving')}
-field.onclick=e=>{if(moved&&e.detail)return;let id=e.target.closest('[data-id]')?.dataset.id;if(!id)return
+bindPanZoom(field,{
+ start:point=>({center,pixels,anchor:center+(point.x-field.clientWidth/2)/pixels}),
+ pan:(base,from,to)=>{
+  field.classList.add('moving')
+  go(calendar(base.center-(to.x-from.x)/base.pixels))
+ },
+ pinch:(base,from,to,ratio)=>{
+  const width=field.clientWidth
+  const min=tickPixels(steps.at(-1),width)
+  touchPixels=clamp(base.pixels*ratio,min,tickPixels(1,width))
+  // Pick the nearest tick spacing by ratio, independent of the finger positions.
+  const distance=s=>Math.abs(Math.log(tickPixels(s,width)/touchPixels))
+  step=steps.reduce((best,s)=>distance(s)<distance(best)?s:best)
+  const target=base.anchor-(to.x-width/2)/touchPixels
+  go(calendar(touchPixels===min?-999000:target))
+ },
+ finish:()=>field.classList.remove('moving')
+})
+field.onclick=e=>{let id=e.target.closest('[data-id]')?.dataset.id;if(!id)return
  const event=all().find(t=>t.id===id)
  if(e.target.closest('.node')){
   const nearby=filtered().filter(t=>Math.abs(axis(t.y)-axis(event.y))*pixels<12)
@@ -131,7 +160,7 @@ go(start+(end-start)*clamp((e.clientX-b.offsetLeft)/b.offsetWidth,0,1),s)}
 $('#track').onpointerdown=moveEra
 $('#track').onpointermove=e=>{if(e.buttons===1)moveEra(e)}
 $('#track').onclick=e=>{if(!e.detail){let i=+e.target.dataset.era;go((eras[i][1]+(eras[i+1]?.[1]||2026))/2,eras[i][2])}}
-window.onresize=render
+window.onresize=()=>{if(touchPixels!==null)touchPixels=clamp(touchPixels,tickPixels(steps.at(-1)),tickPixels(1));render()}
 window.onkeydown=e=>{if(dialog.open||document.body.classList.contains("mapping"))return
 if(e.key==='ArrowRight'||e.key==='ArrowLeft')go(calendar(center+(e.key==='ArrowRight'?step:-step)))
 if(['+','='].includes(e.key))zoom(-1)

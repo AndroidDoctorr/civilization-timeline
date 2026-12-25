@@ -2,6 +2,8 @@
 
 Open index.html in a modern desktop browser. No build, server, API key or network connection is required. External reading links need internet access.
 
+On a touchscreen, spread two fingers to zoom in or pinch them together to zoom out. The timeline zooms around the date between your fingers. On the map the same gesture zooms geography without moving through time. Lift one finger to keep panning with the other.
+
 Drag the timeline or use the arrow keys to pan. Scroll to zoom at the cursor, use + and −, or click the tick interval to see a lifetime comparison and choose a scale. The widest interval shows the full two million years. Use / to search, Home to reset. Click small dots to see events without a card.
 
 The ruler is linear. The lower navigation bar gives each period equal space. Era names and boundaries are approximate regional conventions, especially for prehistory. Events are a selection, not a comprehensive dataset. Early fire evidence does not establish the invention of fire-making. The timeline has 106 illustrated events and 319 text-only entries. Use Search history → Text only to browse the new entries. Connected events links work in both directions and let you jump between related people and periods. The 106 illustrations are distinct. These images are artistic interpretations and may contain historical inaccuracies. Use Search history → New events to see the 163 latest additions. Click overlapping dots to choose from nearby events, or use Earlier event and Later event in the event viewer to follow the current layer.

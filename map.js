@@ -4,7 +4,7 @@ let moments=[...new Set([...frames,...routes.map(r=>r[0]),...sites.map(r=>r[0])]
 const canvas=$('#earth'),ctx=canvas.getContext('2d'),info=$('#mapInfo'),slider=$('#years'),tip=$('#tip')
 const palette=['#bf7353','#6a9a89','#d1a256','#8597ac','#b98996','#93a264','#9a86ab','#5e9eac','#d79775','#aaa06c','#89a9bf','#bd825f']
 const active={regions:true,flows:true,places:true,labels:true}
-let open=false,year,frame,current=[],spots=[],tracks=[],hit=[],timer,speed=1,selected=null,mode='',query='',drag=null
+let open=false,year,frame,current=[],spots=[],tracks=[],hit=[],timer,speed=1,selected=null,mode='',query=''
 let w,h,unit,lon=10,lat=15,z=1,raf,failed=false
 const cache=new Map(),loading=new Set()
 const globe='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12H22"/></svg>'
@@ -242,28 +242,35 @@ function geoZoom(factor,x=w/2,y=h/2){
 $('#closer').onclick=()=>geoZoom(1.6)
 $('#farther').onclick=()=>geoZoom(1/1.6)
 $('#fit').onclick=()=>{z=1;lat=15;lon=10;requestDraw()}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.offsetX,e.offsetY,lon,lat];tip.textContent=''}
-canvas.onpointermove=e=>{
- let x=e.offsetX,y=e.offsetY
- if(drag){
-  if(Math.hypot(x-drag[0],y-drag[1])<4&&!drag[4])return
-  drag[4]=true;lon=((drag[2]-(x-drag[0])/unit+5400+180)%360)-180
-  lat=clamp(drag[3]+(y-drag[1])/unit/1.14,-75,80)
-  canvas.style.cursor='grabbing';requestDraw();return
- }
- let r=at(x,y);canvas.style.cursor=r?'pointer':'grab'
- tip.textContent=r?(r.name||r[2]):''
- tip.style.left=Math.min(w-tip.offsetWidth-8,x+14)+'px';tip.style.top=Math.max(4,y-tip.offsetHeight-12)+'px'
+function moveMap(base,from,to,ratio=1){
+ z=clamp(base.z*ratio,1,26)
+ const before=Math.min(w/361,h/168)*base.z
+ const after=Math.min(w/361,h/168)*z
+ // Hold the geographic point below the original midpoint under the fingers.
+ const x=base.lon+(from.x-w/2)/before-(to.x-w/2)/after
+ lon=((x+180)%360+360)%360-180
+ lat=clamp(base.lat+((to.y-h/2)/after-(from.y-h/2)/before)/1.14,-75,80)
+ canvas.style.cursor='grabbing'
+ requestDraw()
 }
-canvas.onpointerleave=()=>tip.textContent=''
-canvas.onpointercancel=()=>drag=null
-canvas.onpointerup=e=>{
- if(drag&&!drag[4]){
-  let r=at(e.offsetX,e.offsetY)
+bindPanZoom(canvas,{
+ start:()=>{tip.textContent='';return {z,lon,lat}},
+ pan:moveMap,
+ pinch:moveMap,
+ tap:({x,y})=>{
+  const r=at(x,y)
   if(r)inspect(r);else clear()
- }
- drag=null;canvas.style.cursor='grab'
-}
+ },
+ hover:({x,y})=>{
+  const r=at(x,y)
+  canvas.style.cursor=r?'pointer':'grab'
+  tip.textContent=r?(r.name||r[2]):''
+  tip.style.left=Math.min(w-tip.offsetWidth-8,x+14)+'px'
+  tip.style.top=Math.max(4,y-tip.offsetHeight-12)+'px'
+ },
+ finish:()=>{canvas.style.cursor='grab'}
+})
+canvas.onpointerleave=()=>tip.textContent=''
 let delta=0,last=0
 canvas.onwheel=e=>{
  e.preventDefault();tip.textContent=''
