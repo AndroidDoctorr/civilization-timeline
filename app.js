@@ -24,7 +24,27 @@ $('nav').innerHTML=['All layers',...names].map((n,i)=>'<button data-l="'+(i-1)+'
 $('#track').innerHTML=eras.map(([n],i)=>'<button data-era="'+i+'" style="--c:'+['#958470','#9d8156','#8e963f','#bf603a','#a47859','#7e6485','#597693','#518982','#426347'][i]+'">'+n+'</button>').join('')
 const axis=y=>y>0?y-1:y, calendar=t=>t>=0?t+1:t
 function go(y,s=step,id=''){center=clamp(axis(y),-2000000,2025);step=s;preferred=id;render()}
-function focusEvent(e){if(layer!==e.l)layer=-1;go(e.y,e.textOnly?Math.min(eras[era(e.y)][2],e.y>=1800||e.y>=-336&&e.y<=-323?5:e.y>=1400?10:25):eras[era(e.y)][2],e.id)}
+// Keep surrounding finds on screen. A decade is useful for recent history,
+// but a prehistoric date can have an uncertainty of many thousands of years.
+function eventStep(y){
+ if(y<=-1000000)return 100000
+ if(y<=-400000)return 50000
+ if(y<=-120000)return 20000
+ if(y<=-60000)return 10000
+ if(y<=-22000)return 5000
+ if(y<=-10000)return 2000
+ if(y<=-3500)return 1000
+ if(y<=-1500)return 200
+ if(y<=-700)return 100
+ if(y>=1800||y>=-336&&y<=-323)return 5
+ return y>=1400?10:25
+}
+function focusEvent(e){
+ if(layer!==e.l)layer=-1
+ go(e.y,e.textOnly?eventStep(e.y):eras[era(e.y)][2],e.id)
+}
+const landmarks=new Set(['h1','e0','e1','e2','e4','e5','e7','e8','e9','e10','e11','e13','e18','e20','e31','e33','e40','e43','e46','e48','h14','h144','h25','h60','h160','h100','h111'])
+const eventDate=e=>(e.prehistoric||e.id==='h160'?'c. ':'')+date(e.y)
 function render(){
  let W=field.clientWidth,H=field.clientHeight,mid=W/2,interval=step===500000?W/4.6:clamp(W/8,108,195),w=clamp(W*.194,196,320),h=clamp(H/2-146,35,w*.56)
  pixels=interval/step
@@ -46,21 +66,36 @@ function render(){
  }
  $('#ticks').innerHTML=ticks
  let list=filtered(),lanes=[[],[]],html='',nodes='',visible=list.filter(e=>Math.abs(x(e.y)-mid)<mid+w)
- const picks=[-2600,-3200,-3100,-2500,-3500,-2100,-2000],priority=e=>e.id===preferred?-100:e.id.startsWith('u')?-10:step===200&&picks.includes(e.y)?picks.indexOf(e.y):20+Math.abs(x(e.y)-mid)/W
+ const picks=[-2600,-3200,-3100,-2500,-3500,-2100,-2000]
+ function priority(e){
+  if(e.id===preferred)return -100
+  if(e.id.startsWith('u'))return -50
+  const offset=Math.abs(x(e.y)-mid)
+  if(offset<1)return -25
+  if(step===200&&layer===-1&&picks.includes(e.y))return picks.indexOf(e.y)
+  // At broad scales keep recognizable anchors. At closer scales let
+  // proximity win, so centering any marker reveals its card.
+  const major=step>=100&&landmarks.has(e.id)
+  const weight=major?0:step>=100&&!e.textOnly?0.12:0.2
+  return 10+offset/W+weight
+ }
  shown=[]
  visible.sort((a,b)=>priority(a)-priority(b)).forEach(e=>{
  let pos=x(e.y), c=colors[e.l],lane=[-3200,-2600,-2100].includes(e.y)?0:[-3500,-3100,-2500,-2000].includes(e.y)?1:list.indexOf(e)%2
  let assigned=false
  for(let l of [lane,1-lane]){
  let loc=pos
- for(let other of lanes[l])if(Math.abs(loc-other)<w+24)loc=other+(loc>=other?1:-1)*(w+24)
- if(Math.abs(pos-loc)>w*.41||lanes[l].some(o=>Math.abs(loc-o)<w+23))continue
+ const spacing=w+18
+ const left=lanes[l].filter(n=>n<=pos),right=lanes[l].filter(n=>n>pos)
+ if(left.length)loc=Math.max(loc,Math.max(...left)+spacing)
+ if(right.length)loc=Math.min(loc,Math.min(...right)-spacing)
+ if(Math.abs(pos-loc)>w*.42||lanes[l].some(o=>Math.abs(loc-o)<spacing-0.1))continue
  lanes[l].push(loc);shown.push(e);assigned=true
  let gap=clamp(H*.103,46,83)
  const art=img(e)
  const media=art?'<img draggable="false" alt="" src="'+art+'">':''
- const note=art||H<345?'':'<span class="excerpt">'+esc(e.body)+'</span>'
- html+='<div class="stem" style="--c:'+c+';left:'+pos+'px;height:'+(l?gap-34:gap)+'px;top:'+(l?34:-gap)+'px"></div><button data-id="'+e.id+'" class="card '+(art?'':'text-card')+'" style="--c:'+c+';--w:'+w+'px;--h:'+h+'px;left:'+(loc-w/2)+'px;'+(l?'top':'bottom')+':'+gap+'px">'+media+'<span class="caption"><span class="meta"><i></i>'+date(e.y)+' &nbsp;·&nbsp; '+names[e.l]+'</span><span class="title">'+esc(e.title)+'</span>'+note+'</span></button>'
+ const note=art||H<370?'':'<span class="excerpt">'+esc(e.body)+'</span>'
+ html+='<div class="stem" style="--c:'+c+';left:'+pos+'px;height:'+(l?gap-34:gap)+'px;top:'+(l?34:-gap)+'px"></div><button data-id="'+e.id+'" class="card '+(art?'':'text-card')+'" style="--c:'+c+';--w:'+w+'px;--h:'+h+'px;left:'+(loc-w/2)+'px;'+(l?'top':'bottom')+':'+gap+'px">'+media+'<span class="caption"><span class="meta"><i></i>'+eventDate(e)+' &nbsp;·&nbsp; '+names[e.l]+'</span><span class="title">'+esc(e.title)+'</span>'+note+'</span></button>'
  break
  }
  nodes='<button class="node" data-id="'+e.id+'" title="'+esc(date(e.y)+' · '+e.title)+'" style="--c:'+c+';left:'+pos+'px;'+(assigned?'':'transform:translate(-50%,-45%) scale(.65)')+'"></button>'+nodes
@@ -113,9 +148,9 @@ let kind='everything'
 openPanel('<h2>'+(nearby?'Nearby events':only?'Bookmarks':'Search history')+'</h2><input placeholder="Search events, places or years" id="query">'+(only||nearby?'':'<div class="row"><button id="everything" class="dark">All events</button><button id="recent" class="box">New events</button><button id="textOnly" class="box">Text only</button></div>')+'<div id="results"></div>')
 function results(){
  let q=searchText($('#query').value)
- let matches=(nearby||all()).filter(e=>(kind==='everything'||(kind==='recent'?e.added:e.textOnly))&&(!only||saved.includes(e.id))&&searchText([e.title,e.place,e.body,names[e.l],date(e.y)].join(' ')).includes(q))
+ let matches=(nearby||all()).filter(e=>(kind==='everything'||(kind==='recent'?e.id.startsWith('h'):e.textOnly))&&(!only||saved.includes(e.id))&&searchText([e.title,e.place,e.body,names[e.l],e.y<=-3500?'prehistory prehistoric':'',date(e.y)].join(' ')).includes(q))
  if(q)matches.sort((a,b)=>Number(searchText(b.title).includes(q))-Number(searchText(a.title).includes(q)))
- $('#results').innerHTML=matches.map(e=>'<button class="result" data-id="'+e.id+'">'+(img(e)?'<img loading="lazy" width="60" height="42" style="object-fit:cover;border-radius:5px" alt="" src="'+img(e)+'">':dot(e.l))+''+esc(e.title)+'<span>'+date(e.y)+'</span></button>').join('')||'<p>'+(only&&!q?'Open an event and select Bookmark to save it here.':'No matching events.')+'</p>'
+ $('#results').innerHTML=matches.map(e=>'<button class="result" data-id="'+e.id+'">'+(img(e)?'<img loading="lazy" width="60" height="42" style="object-fit:cover;border-radius:5px" alt="" src="'+img(e)+'">':dot(e.l))+''+esc(e.title)+'<span>'+eventDate(e)+'</span></button>').join('')||'<p>'+(only&&!q?'Open an event and select Bookmark to save it here.':'No matching events.')+'</p>'
 }
 if($('#recent')){
  const options=['everything','recent','textOnly']
@@ -150,7 +185,13 @@ async function detail(e,index){
  if(preview)URL.revokeObjectURL(preview)
  let src=index?(preview=URL.createObjectURL(files[index-1])):baseImage(e),book=saved.includes(e.id)
  const hero=src?'<img class="hero" alt="'+esc(e.title)+'" src="'+src+'"><div class="row"><small style="font-size:10px;letter-spacing:1px">'+(index?'Attachment '+index+' of '+files.length:e.id.startsWith('u')?'Personal event':'AI illustration · interpretive')+'</small>'+(files.length>(e.textOnly?1:0)?'<button id="prev" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button>':'')+(index?'<button id="remove">Remove</button>':'')+'</div>':''
- openPanel(hero+'<div class="meta" style="--c:'+colors[e.l]+'">'+dot(e.l)+date(e.y)+' · '+names[e.l]+'</div><h2>'+esc(e.title)+'</h2><strong>'+esc(e.place)+'</strong><p>'+esc(e.body)+'</p>'+(e.url?'<a target="_blank" rel="noopener" href="'+e.url+'">Further reading ↗</a>':'')+'<div class="row"><button class="dark" id="locate">View on timeline</button><button id="book">'+icon('saved')+(book?'Bookmarked ✓':'Bookmark')+'</button></div><button class="box" id="attach">+ Attach image</button> <button id="prompt">Image prompt</button><input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp"><div id="extra"></div><p style="font-size:12px">Dates and regional era boundaries are approximate. Images and personal events stay in this browser.</p>'+(e.id.startsWith('u')?'<button id="del">Delete event</button>':''))
+ openPanel(hero+'<div class="meta" style="--c:'+colors[e.l]+'">'+dot(e.l)+eventDate(e)+' · '+names[e.l]+'</div><h2>'+esc(e.title)+'</h2><strong>'+esc(e.place)+'</strong><p>'+esc(e.body)+'</p>'+(e.url?'<a target="_blank" rel="noopener" href="'+e.url+'">Further reading ↗</a>':'')+'<div class="row"><button class="dark" id="locate">View on timeline</button><button id="book">'+icon('saved')+(book?'Bookmarked ✓':'Bookmark')+'</button></div><button class="box" id="attach">+ Attach image</button> <button id="prompt">Image prompt</button><input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp"><div id="extra"></div><p style="font-size:12px">Dates and regional era boundaries are approximate. Images and personal events stay in this browser.</p>'+(e.id.startsWith('u')?'<button id="del">Delete event</button>':''))
+ if(e.prehistoric){
+  const age=document.createElement('p')
+  age.className='age-note'
+  age.textContent='About '+num(e.y<=-100000?Math.round((2000-e.y)/1000)*1000:Math.round((2000-e.y)/100)*100)+' years ago. The timeline uses a rounded date for this evidence.'
+  $('#panel strong').after(age)
+ }
  $('#book').onclick=()=>{saved=book?saved.filter(id=>id!==e.id):saved.concat(e.id);save('saved',saved);detail(e,index)}
  $('#locate').onclick=()=>{focusEvent(e);dialog.close()}
  const related=connections.get(e.id)
@@ -210,7 +251,7 @@ function form(add){
  let f=d.get('picture')
  try{if(f.size){await validate(f);await photos(t.id,[f]);cover(t.id,[f])}save('custom',custom.concat(t));custom.push(t)}catch{return alert('Unable to save. Check image format and browser storage.')}
  focusEvent(t)
- }else go(y,eras[era(y)][2])
+ }else go(y,y<=-10000?eventStep(y):eras[era(y)][2])
  dialog.close()}
 }
 $('#jump').onclick=()=>form(false);$('#add').onclick=()=>form(true)
