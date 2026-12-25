@@ -59,9 +59,9 @@ const eventDate=e=>(e.prehistoric||e.id==='h160'?'c. ':'')+date(e.y)
 // Build the two rows once in date space. No viewport position is involved.
 // Add detail between existing anchors as the minimum date spacing shrinks.
 // A card's row and the distance to its earlier neighbors never change on pan.
-let planKey='',planned=[]
+let planKey='',planned=[],measuredIds=[]
 function cardPlan(){
- const key=JSON.stringify([layer,preferred,custom.map(e=>[e.id,e.y,e.l])])
+ const key=JSON.stringify([layer,preferred,measuredIds,custom.map(e=>[e.id,e.y,e.l])])
  if(planKey===key)return planned
  const priority=['e20','e48','e2','e0','e1','h14','e5','e7','e13','e18','e19','e21','e24','e17','e25','e33','h160','e40','e46']
  // Reserve the two familiar rows around Giza, then fill their gaps.
@@ -69,15 +69,15 @@ function cardPlan(){
  const bottom=new Set(['e19','e21','e17','e25'])
  const list=filtered().map((e,i)=>({
   e,year:axis(e.y),lane:-1,room:0,
-  first:top.has(e.id)?0:bottom.has(e.id)?1:i%2,
-  rank:e.id===preferred?-2:e.id.startsWith('u')?-1:priority.includes(e.id)?priority.indexOf(e.id):landmarks.has(e.id)?30:e.textOnly?50:40
+  first:measuredIds.includes(e.id)?measuredIds.indexOf(e.id):top.has(e.id)?0:bottom.has(e.id)?1:i%2,
+  rank:e.id===preferred?-3:measuredIds.includes(e.id)?-2:e.id.startsWith('u')?-1:priority.includes(e.id)?priority.indexOf(e.id):landmarks.has(e.id)?30:e.textOnly?50:40
  }))
  const order=list.slice().sort((a,b)=>a.rank-b.rank)
  const lanes=[[],[]]
  for(let gap=5000000;gap>.35;gap*=.86){
   for(const item of order){
    if(item.lane!==-1)continue
-   const fixed=top.has(item.e.id)||bottom.has(item.e.id)
+   const fixed=measuredIds.includes(item.e.id)||top.has(item.e.id)||bottom.has(item.e.id)
    const space=gap*(item.rank<30?1:item.rank===30?1.22:item.rank===40?1.55:2.1)
    for(const lane of fixed?[item.first]:[item.first,1-item.first]){
     let room=Infinity
@@ -242,6 +242,7 @@ function render(){
  if(window.syncMap?.(yr)){stopZoom();return}
  drawTicks(W,interval)
  drawCards(W,H,w,h)
+ window.renderContext?.(W,H)
 }
 $('nav').onclick=e=>{let b=e.target.closest('button');if(b){stopZoom();layer=+b.dataset.l;preferred='';render()}}
 $('#home').onclick=()=>{layer=-1;go(-2600,200)}
@@ -395,6 +396,7 @@ async function detail(e,index){
  }
  $('#book').onclick=()=>{saved=book?saved.filter(id=>id!==e.id):saved.concat(e.id);save('saved',saved);detail(e,index)}
  $('#locate').onclick=()=>{focusEvent(e);dialog.close()}
+ window.eventContext?.(e)
  const related=connections.get(e.id)
  if(related){
   const group=document.createElement('div')
